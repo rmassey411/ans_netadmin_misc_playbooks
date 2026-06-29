@@ -1,0 +1,74 @@
+---
+- name: Request a BlueCat IP and create a DNS host record
+  hosts: localhost
+  gather_facts: false
+  vars:
+    bluecat_base_url: "https://bluecat.example.com"
+    bluecat_username: "{{ lookup('env', 'BLUECAT_USERNAME') }}"
+    bluecat_password: "{{ lookup('env', 'BLUECAT_PASSWORD') }}"
+    bluecat_configuration: "Global"
+    bluecat_network_name: "Office-Network"
+    bluecat_dns_view: "default"
+    bluecat_zone: "corp.example.com"
+    bluecat_hostname: "web01"
+    bluecat_ip_state: "Reserved"
+
+    # Adjust these endpoint paths to match your BlueCat Address Manager API version.
+    bluecat_ip_request_endpoint: "/Services/REST/v1/getIP4Address"
+    bluecat_dns_create_endpoint: "/Services/REST/v1/addDnsRecord"
+
+  tasks:
+    - name: Request an IP address from BlueCat
+      uri:
+        url: "{{ bluecat_base_url }}{{ bluecat_ip_request_endpoint }}"
+        method: POST
+        user: "{{ bluecat_username }}"
+        password: "{{ bluecat_password }}"
+        force_basic_auth: true
+        body_format: json
+        body:
+          configurationName: "{{ bluecat_configuration }}"
+          networkName: "{{ bluecat_network_name }}"
+          hostName: "{{ bluecat_hostname }}"
+          state: "{{ bluecat_ip_state }}"
+        return_content: true
+        status_code: [200, 201]
+      register: bluecat_ip_result
+      no_log: false
+
+    - name: Fail if the IP request did not return an address
+      fail:
+        msg: "BlueCat did not return an IP address."
+      when: >-
+        bluecat_ip_result.json is not defined or
+        (bluecat_ip_result.json.ip4Address is not defined and bluecat_ip_result.json.address is not defined)
+
+    - name: Set the allocated IP address fact
+      set_fact:
+        allocated_ip: >-
+          {{ bluecat_ip_result.json.ip4Address | default(bluecat_ip_result.json.address) }}
+
+    - name: Create a DNS host record for the allocated IP
+      uri:
+        url: "{{ bluecat_base_url }}{{ bluecat_dns_create_endpoint }}"
+        method: POST
+        user: "{{ bluecat_username }}"
+        password: "{{ bluecat_password }}"
+        force_basic_auth: true
+        body_format: json
+        body:
+          configurationName: "{{ bluecat_configuration }}"
+          viewName: "{{ bluecat_dns_view }}"
+          zoneName: "{{ bluecat_zone }}"
+          hostName: "{{ bluecat_hostname }}"
+          ip4Address: "{{ allocated_ip }}"
+        return_content: true
+        status_code: [200, 201]
+      register: bluecat_dns_result
+      no_log: false
+
+    - name: Show the result
+      debug:
+        msg:
+          - "Allocated IP: {{ allocated_ip }}"
+          - "BlueCat DNS result: {{ bluecat_dns_result.json | default('No response body') }}"

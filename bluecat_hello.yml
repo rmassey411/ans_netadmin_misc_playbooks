@@ -1,0 +1,25 @@
+---
+- name: Request a BlueCat IP and create a DNS host record
+  hosts: localhost
+  gather_facts: false
+  vars:
+    bluecat_base_url: "https://bluecat.example.com"
+    bluecat_username: "{{ lookup('env', 'BLUECAT_USERNAME') }}"
+    bluecat_password: "{{ lookup('env', 'BLUECAT_PASSWORD') }}"
+    bluecat_configuration: "Global"
+    bluecat_network_name: "Office-Network"
+    bluecat_dns_view: "default"
+    bluecat_zone: "corp.example.com"
+    bluecat_hostname: "web01"
+    bluecat_ip_state: "Reserved"
+
+    # Adjust these endpoint paths to match your BlueCat Address Manager API version.
+    bluecat_ip_request_endpoint: "/Services/REST/v1/getIP4Address"
+    bluecat_dns_create_endpoint: "/Services/REST/v1/addDnsRecord"
+
+  tasks:
+    - name: Print stuff
+      ansible.builtin.debug:
+        msg: |
+          I'm going to create a DNS entry for the IP {{ vm_ip }} that points to {{ vm_name }}.
+          
